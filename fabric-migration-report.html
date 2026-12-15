@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fabric 移行の実行記録 | test123 / Pipeline_1</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #152245;
+      --muted: #475775;
+      --line: #dce3ef;
+      --paper: #fff;
+      --blue: #3456a8;
+      --blue-soft: #eef2fc;
+      --teal: #116b63;
+      --teal-soft: #e6f5f1;
+      --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+      font: 16px/1.65 Inter, "Noto Sans JP", "Hiragino Sans", Meiryo, system-ui, sans-serif;
+      color: var(--ink);
+      background: #f4f6fa;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1120px, 100% - 64px); margin: 38px auto 64px; }
+    h1, h2, h3, p { margin: 0; }
+    a { color: var(--blue); text-underline-offset: .2em; }
+    a:focus-visible, summary:focus-visible { outline: 3px solid #6589db; outline-offset: 4px; }
+    code, .mono { font-family: var(--mono); overflow-wrap: anywhere; }
+    .hero {
+      padding: clamp(24px, 5vw, 52px);
+      border-radius: 24px;
+      color: #fff;
+      background: linear-gradient(120deg, #172649, #223b71 68%, #195a65);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: end;
+    }
+    .hero h1 { font-size: clamp(1.85rem, 4vw, 3rem); line-height: 1.25; letter-spacing: -.04em; }
+    .hero .time { margin-top: 12px; color: #e0e9fd; font-size: .89rem; }
+    .hero-meta { display: grid; gap: 10px; justify-items: end; }
+    .status { display: inline-flex; gap: 8px; align-items: center; padding: 5px 12px; border-radius: 20px; background: #dff8ef; color: #155c4c; font-size: .81rem; font-weight: 700; }
+    .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #20866a; }
+    .metrics { display: flex; gap: 16px; color: #e0e9fd; font-size: .85rem; }
+    .metrics strong { color: #fff; font-size: 1.1rem; }
+    section { margin-top: 36px; }
+    h2 { font-size: 1.35rem; margin-bottom: 14px; }
+    .route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, .28fr) minmax(0, 1fr); align-items: center; }
+    .workspace { padding: 20px 22px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; min-width: 0; }
+    .workspace.source { border-top: 4px solid var(--blue); }
+    .workspace.target { border-top: 4px solid var(--teal); }
+    .workspace h3 { font-size: 1rem; }
+    .workspace .id { display: block; font-size: .76rem; color: var(--muted); }
+    .tree { margin-top: 16px; padding: 12px 14px; background: var(--blue-soft); border-radius: 9px; }
+    .target .tree { background: var(--teal-soft); }
+    .folder { font-weight: 700; }
+    .item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-left: 17px; margin-top: 4px; position: relative; }
+    .item::before { content: ""; position: absolute; top: 0; left: 2px; height: 14px; width: 9px; border: solid #6f809d; border-width: 0 0 1px 1px; }
+    .item .type { font-size: .74rem; color: var(--muted); }
+    .item .id { flex-basis: 100%; }
+    .transfer { text-align: center; font-size: .74rem; font-weight: 650; color: var(--blue); }
+    .transfer-line { display: block; height: 2px; margin: 6px 11px; background: #90a5d4; position: relative; }
+    .transfer-line::after { content: ""; position: absolute; right: 0; top: -4px; width: 10px; height: 10px; border: solid var(--blue); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+    .phases { position: relative; display: grid; gap: 12px; padding-left: 24px; }
+    .phases::before { content: ""; position: absolute; left: 6px; top: 34px; bottom: 34px; width: 1px; background: #aebdd7; }
+    .phases > details { position: relative; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); }
+    .phases > details::before { content: ""; position: absolute; left: -24px; top: 29px; width: 12px; height: 12px; border: 3px solid #f4f6fa; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 1px #aebdd7; }
+    .phases > .destination::before { background: var(--teal); }
+    summary { cursor: pointer; list-style: none; }
+    .phases > details > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 12px; align-items: center; gap: 15px; padding: 15px 17px; border-radius: 13px; }
+    summary::-webkit-details-marker { display: none; }
+    summary:hover { background: #f0f4fb; }
+    summary::after { content: ""; justify-self: center; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    details[open] > summary::after { transform: rotate(225deg); }
+    .phase-title { display: block; font-weight: 720; }
+    .phase-description { display: block; color: var(--muted); font-size: .84rem; margin-top: 2px; }
+    .phase-range { color: var(--muted); font-size: .73rem; font-family: var(--mono); white-space: nowrap; }
+    .calls { list-style: none; padding: 0 17px; border-top: 1px solid var(--line); margin: 0; }
+    .timeline-help { margin: -7px 0 14px; font-size: .84rem; color: var(--muted); }
+    .call-summary { display: grid; grid-template-columns: 2.1rem 5rem minmax(0, 1fr) 3.2rem 12px; gap: 10px; align-items: start; padding: 11px 6px; border-radius: 7px; }
+    .call-summary::after { margin-top: 6px; }
+    .call + .call { border-top: 1px solid #e7ecf4; }
+    .call-number, .call-time { font-family: var(--mono); font-size: .75rem; color: var(--muted); padding-top: 3px; }
+    .call-name { display: block; font-size: .88rem; font-weight: 650; }
+    .call-summary code { display: block; margin-top: 2px; color: var(--muted); font-size: .74rem; }
+    .http { justify-self: end; border-radius: 6px; color: #226150; background: var(--teal-soft); font: .76rem/1.7 var(--mono); padding: 1px 7px; }
+    .http.accepted { color: #294a8a; background: var(--blue-soft); }
+    .request-details { background: #f4f7fc; border: 1px solid var(--line); padding: 14px 16px; margin: 0 2px 12px; border-radius: 9px; min-width: 0; }
+    .request-details h3 { font-size: .82rem; }
+    .request-url { display: block; margin: 3px 0 13px; padding: 7px 9px; border-radius: 5px; background: #e8eef9; font-size: .76rem; user-select: all; }
+    .parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+    .body-parameters { grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid var(--line); }
+    .parameters dl { margin: 3px 0 0; font-size: .77rem; }
+    .parameters dl > div { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: 4px 10px; }
+    .parameters dt { color: var(--muted); }
+    .parameters dd { margin: 0; overflow-wrap: anywhere; }
+    .parameters p { margin-top: 4px; color: var(--muted); font-size: .77rem; }
+    .response-details { margin: 0 2px 12px; padding: 14px 16px; border: 1px solid #cce5df; border-radius: 9px; background: #f2f9f7; min-width: 0; }
+    .response-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; margin-bottom: 10px; }
+    .response-details h3 { font-size: .86rem; }
+    .response-heading time { color: var(--muted); font: .75rem var(--mono); }
+    .response-details h4 { margin: 0 0 4px; font-size: .79rem; }
+    .response-body { margin: 0; padding: 10px 12px; border: 1px solid #d5e9e3; background: var(--paper); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: .75rem/1.6 var(--mono); }
+    .response-details p { margin-top: 6px; color: var(--muted); font-size: .77rem; }
+    .response-headers { margin-top: 10px; }
+    .response-headers > summary { display: flex; align-items: center; gap: 10px; width: fit-content; padding: 3px 0; font-size: .79rem; font-weight: 650; }
+    .response-headers dl { margin: 5px 0 0; padding-top: 5px; border-top: 1px solid #d5e9e3; font-size: .75rem; }
+    .response-headers dl > div { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 4px 10px; }
+    .response-headers dt { color: var(--muted); }
+    .response-headers dd { margin: 0; overflow-wrap: anywhere; }
+    footer { color: var(--muted); padding-top: 18px; margin-top: 25px; border-top: 1px solid var(--line); font-size: .84rem; overflow-wrap: anywhere; }
+    @media (max-width: 720px) {
+      main { width: calc(100% - 32px); margin-top: 16px; }
+      .hero { grid-template-columns: 1fr; gap: 18px; }
+      .hero-meta { justify-items: start; }
+      .route { grid-template-columns: 1fr; }
+      .transfer { display: flex; flex-direction: column; gap: 2px; align-items: center; padding: 6px 0; }
+      .transfer-line { width: 2px; height: 17px; margin: 1px 0 3px; }
+      .transfer-line::after { right: -4px; top: auto; bottom: 0; transform: rotate(135deg); }
+    }
+    @media (max-width: 640px) {
+      .parameters { grid-template-columns: 1fr; }
+      .response-headers dl > div { grid-template-columns: 1fr; gap: 0; margin-bottom: 6px; }
+    }
+    @media (max-width: 480px) {
+      .phases > details > summary { grid-template-columns: minmax(0, 1fr) 12px; gap: 7px 10px; }
+      .phases > details > summary::after { grid-column: 2; grid-row: 1 / span 2; }
+      .phase-range { grid-column: 1; }
+      .call-summary { grid-template-columns: 1.65rem minmax(0, 1fr) 2.6rem 10px; gap: 6px 8px; }
+      .call-summary::after { grid-column: 4; grid-row: 1; }
+      .call-time { grid-column: 2; grid-row: 1; }
+      .call-description { grid-column: 2 / 5; }
+      .http { grid-column: 3; grid-row: 1; }
+      .parameters dl > div { grid-template-columns: minmax(5rem, 1fr) minmax(0, 1.25fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <div>
+        <h1>Fabric 移行の実行記録</h1>
+        <p class="time"><time datetime="2026-12-14T14:48:18.521Z">2026年12月14日 14:48:18</time> ～ <time datetime="2026-12-14T14:49:06.836Z">14:49:06</time> UTC</p>
+      </div>
+      <div class="hero-meta">
+        <span class="status">作成・配置確認済み</span>
+        <div class="metrics"><span>REST API <strong>14</strong> 件</span><span>経過 <strong>48.3</strong> 秒</span></div>
+      </div>
+    </header>
+
+    <section aria-labelledby="route-title">
+      <h2 id="route-title">移行元と移行先</h2>
+      <div class="route">
+        <article class="workspace source">
+          <h3>移行元ワークスペース</h3>
+          <code class="id">bc4676c6-32ad-40a1-bcac-a81f7e0d1275</code>
+          <div class="tree">
+            <div class="folder">test123/</div>
+            <code class="id">066247b1-af55-4d2e-87e0-87e3755bba27</code>
+            <div class="item"><strong>Pipeline_1</strong><span class="type">DataPipeline</span><code class="id">3aa41f04-fe24-4f6a-9143-4d17751204d1</code></div>
+          </div>
+        </article>
+        <div class="transfer">定義をコピー<span class="transfer-line" aria-hidden="true"></span></div>
+        <article class="workspace target">
+          <h3>移行先ワークスペース</h3>
+          <code class="id">78e819b5-4b97-4087-b0eb-c0c29077f39d</code>
+          <div class="tree">
+            <div class="folder">test123/</div>
+            <code class="id">37e92fc0-8c31-4798-93d9-0b213c22a993</code>
+            <div class="item"><strong>Pipeline_1</strong><span class="type">DataPipeline</span><code class="id">b5ff34ee-2459-40ab-b90c-004b3cecfc2b</code></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="timeline-title">
+      <h2 id="timeline-title">REST API の実行順</h2>
+      <p class="timeline-help">各 API 呼び出しを開くと、リクエストの URL とパラメーター、その応答を確認できます。</p>
+      <div class="phases">
+        <details>
+          <summary>
+            <span><span class="phase-title">移行元の対象を特定</span><span class="phase-description">ルートの test123 を見つけ、配下の Pipeline_1 を取得</span></span>
+            <span class="phase-range">#01–03</span>
+          </summary>
+          <ol class="calls">
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#01</span><span class="call-time">+0.00 s</span><span class="call-description"><span class="call-name">移行元のルートフォルダーを一覧取得</span><code>GET /workspaces/{source}/folders?recursive=false</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/workspaces/bc4676c6-32ad-40a1-bcac-a81f7e0d1275/folders?recursive=false</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>bc4676c6-32ad-40a1-bcac-a81f7e0d1275</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><dl><div><dt><code>recursive</code></dt><dd><code>false</code></dd></div></dl></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:48:19.015+00:00">14:48:19.015 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;value&quot;: [
+    {
+      &quot;id&quot;: &quot;066247b1-af55-4d2e-87e0-87e3755bba27&quot;,
+      &quot;displayName&quot;: &quot;test123&quot;,
+      &quot;workspaceId&quot;: &quot;bc4676c6-32ad-40a1-bcac-a81f7e0d1275&quot;
+    }
+  ]
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>11ea42a8-5e8b-4f07-a007-476a4ba196af</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:18 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#02</span><span class="call-time">+0.49 s</span><span class="call-description"><span class="call-name">test123 の詳細を取得</span><code>GET /workspaces/{source}/folders/{sourceFolder}</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/workspaces/bc4676c6-32ad-40a1-bcac-a81f7e0d1275/folders/066247b1-af55-4d2e-87e0-87e3755bba27</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>bc4676c6-32ad-40a1-bcac-a81f7e0d1275</code></dd></div><div><dt><code>folderId</code></dt><dd><code>066247b1-af55-4d2e-87e0-87e3755bba27</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:48:19.479+00:00">14:48:19.479 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;id&quot;: &quot;066247b1-af55-4d2e-87e0-87e3755bba27&quot;,
+  &quot;displayName&quot;: &quot;test123&quot;,
+  &quot;workspaceId&quot;: &quot;bc4676c6-32ad-40a1-bcac-a81f7e0d1275&quot;
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>d690e7f6-db3b-41a5-b412-b7726b295589</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:19 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#03</span><span class="call-time">+0.96 s</span><span class="call-description"><span class="call-name">test123 配下のアイテムを再帰的に一覧取得</span><code>GET /workspaces/{source}/items?recursive=true&amp;rootFolderId={sourceFolder}</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/workspaces/bc4676c6-32ad-40a1-bcac-a81f7e0d1275/items?recursive=true&amp;rootFolderId=066247b1-af55-4d2e-87e0-87e3755bba27</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>bc4676c6-32ad-40a1-bcac-a81f7e0d1275</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><dl><div><dt><code>recursive</code></dt><dd><code>true</code></dd></div><div><dt><code>rootFolderId</code></dt><dd><code>066247b1-af55-4d2e-87e0-87e3755bba27</code></dd></div></dl></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:48:19.987+00:00">14:48:19.987 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;value&quot;: [
+    {
+      &quot;id&quot;: &quot;3aa41f04-fe24-4f6a-9143-4d17751204d1&quot;,
+      &quot;type&quot;: &quot;DataPipeline&quot;,
+      &quot;displayName&quot;: &quot;Pipeline_1&quot;,
+      &quot;description&quot;: &quot;&quot;,
+      &quot;workspaceId&quot;: &quot;bc4676c6-32ad-40a1-bcac-a81f7e0d1275&quot;,
+      &quot;logicalId&quot;: &quot;751204d1-4d17-9143-4f6a-fe243aa41f04&quot;,
+      &quot;folderId&quot;: &quot;066247b1-af55-4d2e-87e0-87e3755bba27&quot;
+    }
+  ]
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>3e66f1e7-19b2-44dc-97f7-30df7cd179ff</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:19 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+          </ol>
+        </details>
+        <details>
+          <summary>
+            <span><span class="phase-title">定義をエクスポート</span><span class="phase-description">Pipeline_1 を選択し、非同期処理の結果から定義パーツ 2 件を取得</span></span>
+            <span class="phase-range">#04–06</span>
+          </summary>
+          <ol class="calls" start="4">
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#04</span><span class="call-time">+1.47 s</span><span class="call-description"><span class="call-name">Pipeline_1 の定義エクスポートを要求</span><code>POST /workspaces/{source}/items/bulkExportDefinitions</code></span><span class="http accepted" aria-label="HTTP 202">202</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">POST https://api.fabric.microsoft.com/v1/workspaces/bc4676c6-32ad-40a1-bcac-a81f7e0d1275/items/bulkExportDefinitions</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>bc4676c6-32ad-40a1-bcac-a81f7e0d1275</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><dl><div><dt><code>mode</code></dt><dd><code>Selective</code></dd></div><div><dt><code>items[0].id</code></dt><dd><code>3aa41f04-fe24-4f6a-9143-4d17751204d1</code></dd></div></dl></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http accepted">HTTP 202</span>
+                    <time datetime="2026-12-14T14:48:21.428+00:00">14:48:21.428 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>null</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（16 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Location</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/v1/operations/d3a09e16-ccb2-4062-ad45-aaebc325a867</code></dd></div>
+                    <div><dt><code>Retry-After</code></dt><dd><code>20</code></dd></div>
+                    <div><dt><code>x-ms-operation-id</code></dt><dd><code>d3a09e16-ccb2-4062-ad45-aaebc325a867</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>6391b708-c2ed-4c8f-af40-743d08ed7ce1</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Location,Retry-After,x-ms-operation-id,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:21 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#05</span><span class="call-time">+22.91 s</span><span class="call-description"><span class="call-name">約 20 秒待機し、処理の成功を確認</span><code>GET /operations/{exportOperation}</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/operations/d3a09e16-ccb2-4062-ad45-aaebc325a867</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>operationId</code></dt><dd><code>d3a09e16-ccb2-4062-ad45-aaebc325a867</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:48:41.851+00:00">14:48:41.851 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;status&quot;: &quot;Succeeded&quot;,
+  &quot;createdTimeUtc&quot;: &quot;2026-12-14T14:48:21.278408&quot;,
+  &quot;lastUpdatedTimeUtc&quot;: &quot;2026-12-14T14:48:23.1660032&quot;,
+  &quot;percentComplete&quot;: 100,
+  &quot;error&quot;: null,
+  &quot;blobInfoId&quot;: null,
+  &quot;resultContentType&quot;: null
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（15 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Location</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/v1/operations/d3a09e16-ccb2-4062-ad45-aaebc325a867/result</code></dd></div>
+                    <div><dt><code>x-ms-operation-id</code></dt><dd><code>d3a09e16-ccb2-4062-ad45-aaebc325a867</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>d65d4fe7-3652-42c5-972a-326ff6ae514e</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Location,x-ms-operation-id,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:41 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#06</span><span class="call-time">+23.33 s</span><span class="call-description"><span class="call-name">pipeline-content.json と .platform を取得</span><code>GET /operations/{exportOperation}/result</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/operations/d3a09e16-ccb2-4062-ad45-aaebc325a867/result</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>operationId</code></dt><dd><code>d3a09e16-ccb2-4062-ad45-aaebc325a867</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:48:42.443+00:00">14:48:42.443 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;itemDefinitionsIndex&quot;: [
+    {
+      &quot;id&quot;: &quot;3aa41f04-fe24-4f6a-9143-4d17751204d1&quot;,
+      &quot;rootPath&quot;: &quot;/test123/Pipeline_1.DataPipeline&quot;
+    }
+  ],
+  &quot;definitionParts&quot;: [
+    {
+      &quot;path&quot;: &quot;/test123/Pipeline_1.DataPipeline/pipeline-content.json&quot;,
+      &quot;payload&quot;: &quot;Base64 1504 文字（元のログに記録）&quot;,
+      &quot;payloadType&quot;: &quot;InlineBase64&quot;
+    },
+    {
+      &quot;path&quot;: &quot;/test123/Pipeline_1.DataPipeline/.platform&quot;,
+      &quot;payload&quot;: &quot;Base64 400 文字（元のログに記録）&quot;,
+      &quot;payloadType&quot;: &quot;InlineBase64&quot;
+    }
+  ]
+}</code></pre>
+                  <p><a href="logs/fabric-rest-20261214T144818Z-w8o82o0k.log">元のログで応答ボディー全文を確認（#06）</a></p>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>7be9195a-b1c7-4a66-b1af-ea8eba30bc89</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:41 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+          </ol>
+        </details>
+        <details class="destination">
+          <summary>
+            <span><span class="phase-title">移行先フォルダーを作成</span><span class="phase-description">移行先のルートを検索し、test123 を新規作成</span></span>
+            <span class="phase-range">#07–09</span>
+          </summary>
+          <ol class="calls" start="7">
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#07</span><span class="call-time">+23.92 s</span><span class="call-description"><span class="call-name">移行先のルートフォルダーを検索（一覧は空）</span><code>GET /workspaces/{target}/folders?recursive=false</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/workspaces/78e819b5-4b97-4087-b0eb-c0c29077f39d/folders?recursive=false</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>78e819b5-4b97-4087-b0eb-c0c29077f39d</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><dl><div><dt><code>recursive</code></dt><dd><code>false</code></dd></div></dl></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:48:42.889+00:00">14:48:42.889 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;value&quot;: []
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>bd69ca38-54c7-4334-8306-9658e8491c02</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:42 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#08</span><span class="call-time">+24.37 s</span><span class="call-description"><span class="call-name">ルートに test123 を作成</span><code>POST /workspaces/{target}/folders</code></span><span class="http" aria-label="HTTP 201">201</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">POST https://api.fabric.microsoft.com/v1/workspaces/78e819b5-4b97-4087-b0eb-c0c29077f39d/folders</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>78e819b5-4b97-4087-b0eb-c0c29077f39d</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><dl><div><dt><code>displayName</code></dt><dd><code>test123</code></dd></div></dl></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 201</span>
+                    <time datetime="2026-12-14T14:48:43.365+00:00">14:48:43.365 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;id&quot;: &quot;37e92fc0-8c31-4798-93d9-0b213c22a993&quot;,
+  &quot;displayName&quot;: &quot;test123&quot;,
+  &quot;workspaceId&quot;: &quot;78e819b5-4b97-4087-b0eb-c0c29077f39d&quot;
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（14 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Location</code></dt><dd><code>https://api.fabric.microsoft.com/v1/workspaces/78e819b5-4b97-4087-b0eb-c0c29077f39d/folders/37e92fc0-8c31-4798-93d9-0b213c22a993</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>817d7ea5-65ae-4ea9-a5f7-98c7aceec857</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Location,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:42 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#09</span><span class="call-time">+24.85 s</span><span class="call-description"><span class="call-name">作成したフォルダーの情報を取得</span><code>GET /workspaces/{target}/folders/{targetFolder}</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/workspaces/78e819b5-4b97-4087-b0eb-c0c29077f39d/folders/37e92fc0-8c31-4798-93d9-0b213c22a993</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>78e819b5-4b97-4087-b0eb-c0c29077f39d</code></dd></div><div><dt><code>folderId</code></dt><dd><code>37e92fc0-8c31-4798-93d9-0b213c22a993</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:48:43.827+00:00">14:48:43.827 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;id&quot;: &quot;37e92fc0-8c31-4798-93d9-0b213c22a993&quot;,
+  &quot;displayName&quot;: &quot;test123&quot;,
+  &quot;workspaceId&quot;: &quot;78e819b5-4b97-4087-b0eb-c0c29077f39d&quot;
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>73900af4-b7bf-4714-be24-8ad0382dfea5</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:43 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+          </ol>
+        </details>
+        <details class="destination">
+          <summary>
+            <span><span class="phase-title">定義をインポート</span><span class="phase-description">test123 配下のパスを指定し、Pipeline_1 の新規作成（Create）を確認</span></span>
+            <span class="phase-range">#10–12</span>
+          </summary>
+          <ol class="calls" start="10">
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#10</span><span class="call-time">+25.31 s</span><span class="call-description"><span class="call-name">/test123/Pipeline_1.DataPipeline 配下の定義を送信</span><code>POST /workspaces/{target}/items/bulkImportDefinitions</code></span><span class="http accepted" aria-label="HTTP 202">202</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">POST https://api.fabric.microsoft.com/v1/workspaces/78e819b5-4b97-4087-b0eb-c0c29077f39d/items/bulkImportDefinitions</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>78e819b5-4b97-4087-b0eb-c0c29077f39d</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><dl><div><dt><code>definitionParts[0].path</code></dt><dd><code>/test123/Pipeline_1.DataPipeline/pipeline-content.json</code></dd></div><div><dt><code>definitionParts[0].payload</code></dt><dd><code>Base64 1504 文字（元のログに記録）</code></dd></div><div><dt><code>definitionParts[0].payloadType</code></dt><dd><code>InlineBase64</code></dd></div><div><dt><code>definitionParts[1].path</code></dt><dd><code>/test123/Pipeline_1.DataPipeline/.platform</code></dd></div><div><dt><code>definitionParts[1].payload</code></dt><dd><code>Base64 400 文字（元のログに記録）</code></dd></div><div><dt><code>definitionParts[1].payloadType</code></dt><dd><code>InlineBase64</code></dd></div><div><dt><code>options.allowPairingByName</code></dt><dd><code>false</code></dd></div></dl><p><a href="logs/fabric-rest-20261214T144818Z-w8o82o0k.log">元のログで送信ボディー全文を確認（#10）</a></p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http accepted">HTTP 202</span>
+                    <time datetime="2026-12-14T14:48:45.022+00:00">14:48:45.022 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>null</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（16 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Location</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/v1/operations/cb31d6e5-c797-438a-9630-cc4ed27a1c77</code></dd></div>
+                    <div><dt><code>Retry-After</code></dt><dd><code>20</code></dd></div>
+                    <div><dt><code>x-ms-operation-id</code></dt><dd><code>cb31d6e5-c797-438a-9630-cc4ed27a1c77</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>5b9c46df-a665-4fc9-b512-0ca5f57f3ca6</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Location,Retry-After,x-ms-operation-id,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:48:44 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#11</span><span class="call-time">+46.50 s</span><span class="call-description"><span class="call-name">約 20 秒待機し、処理の成功を確認</span><code>GET /operations/{importOperation}</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/operations/cb31d6e5-c797-438a-9630-cc4ed27a1c77</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>operationId</code></dt><dd><code>cb31d6e5-c797-438a-9630-cc4ed27a1c77</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:49:05.449+00:00">14:49:05.449 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;status&quot;: &quot;Succeeded&quot;,
+  &quot;createdTimeUtc&quot;: &quot;2026-12-14T14:48:44.8551327&quot;,
+  &quot;lastUpdatedTimeUtc&quot;: &quot;2026-12-14T14:48:49.4325129&quot;,
+  &quot;percentComplete&quot;: 100,
+  &quot;error&quot;: null,
+  &quot;blobInfoId&quot;: null,
+  &quot;resultContentType&quot;: null
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（15 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Location</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/v1/operations/cb31d6e5-c797-438a-9630-cc4ed27a1c77/result</code></dd></div>
+                    <div><dt><code>x-ms-operation-id</code></dt><dd><code>cb31d6e5-c797-438a-9630-cc4ed27a1c77</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>5425ed14-1ac0-4f7c-aa9a-2fd2a8cf1d47</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Location,x-ms-operation-id,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:49:05 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#12</span><span class="call-time">+46.93 s</span><span class="call-description"><span class="call-name">アイテム ID と作成結果（Succeeded）を取得</span><code>GET /operations/{importOperation}/result</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/operations/cb31d6e5-c797-438a-9630-cc4ed27a1c77/result</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>operationId</code></dt><dd><code>cb31d6e5-c797-438a-9630-cc4ed27a1c77</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:49:05.897+00:00">14:49:05.897 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;importItemDefinitionsDetails&quot;: [
+    {
+      &quot;itemId&quot;: &quot;b5ff34ee-2459-40ab-b90c-004b3cecfc2b&quot;,
+      &quot;itemDisplayName&quot;: &quot;Pipeline_1&quot;,
+      &quot;itemType&quot;: &quot;DataPipeline&quot;,
+      &quot;itemLogicalId&quot;: &quot;751204d1-4d17-9143-4f6a-fe243aa41f04&quot;,
+      &quot;operationType&quot;: &quot;Create&quot;,
+      &quot;operationStatus&quot;: &quot;Succeeded&quot;
+    }
+  ]
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>dd302caa-dfb8-4d0f-b3bd-dc08faf224f9</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:49:05 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+          </ol>
+        </details>
+        <details class="destination" open>
+          <summary>
+            <span><span class="phase-title">Pipeline_1 の配置を確認</span><span class="phase-description">アイテムの folderId と、ルート階層の test123 の ID が一致</span></span>
+            <span class="phase-range">#13–14</span>
+          </summary>
+          <ol class="calls" start="13">
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#13</span><span class="call-time">+47.38 s</span><span class="call-description"><span class="call-name">Pipeline_1 の名前、種類、folderId を取得</span><code>GET /workspaces/{target}/items/{targetItem}</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/workspaces/78e819b5-4b97-4087-b0eb-c0c29077f39d/items/b5ff34ee-2459-40ab-b90c-004b3cecfc2b</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>78e819b5-4b97-4087-b0eb-c0c29077f39d</code></dd></div><div><dt><code>itemId</code></dt><dd><code>b5ff34ee-2459-40ab-b90c-004b3cecfc2b</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:49:06.362+00:00">14:49:06.362 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;id&quot;: &quot;b5ff34ee-2459-40ab-b90c-004b3cecfc2b&quot;,
+  &quot;type&quot;: &quot;DataPipeline&quot;,
+  &quot;displayName&quot;: &quot;Pipeline_1&quot;,
+  &quot;description&quot;: &quot;&quot;,
+  &quot;workspaceId&quot;: &quot;78e819b5-4b97-4087-b0eb-c0c29077f39d&quot;,
+  &quot;logicalId&quot;: &quot;751204d1-4d17-9143-4f6a-fe243aa41f04&quot;,
+  &quot;folderId&quot;: &quot;37e92fc0-8c31-4798-93d9-0b213c22a993&quot;
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（14 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>ETag</code></dt><dd><code>&quot;&quot;</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>c8dc4e29-5375-4374-850a-2d489096c3e0</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,ETag,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:49:05 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+            <li class="call">
+              <details class="api-entry">
+                <summary class="call-summary"><span class="call-number">#14</span><span class="call-time">+47.84 s</span><span class="call-description"><span class="call-name">folderId がルートの test123 を示すことを確認</span><code>GET /workspaces/{target}/folders/{targetFolder}</code></span><span class="http" aria-label="HTTP 200">200</span></summary>
+                <div class="request-details">
+                <h3>実行 URL</h3>
+                <code class="request-url">GET https://api.fabric.microsoft.com/v1/workspaces/78e819b5-4b97-4087-b0eb-c0c29077f39d/folders/37e92fc0-8c31-4798-93d9-0b213c22a993</code>
+                <div class="parameters">
+                <div><h3>パスパラメーター</h3><dl><div><dt><code>workspaceId</code></dt><dd><code>78e819b5-4b97-4087-b0eb-c0c29077f39d</code></dd></div><div><dt><code>folderId</code></dt><dd><code>37e92fc0-8c31-4798-93d9-0b213c22a993</code></dd></div></dl></div>
+                <div><h3>クエリパラメーター</h3><p>なし</p></div>
+                <div class="body-parameters"><h3>送信ボディー</h3><p>なし</p></div>
+                </div>
+                </div>
+                <div class="response-details">
+                  <div class="response-heading">
+                    <h3>応答</h3>
+                    <span class="http">HTTP 200</span>
+                    <time datetime="2026-12-14T14:49:06.836+00:00">14:49:06.836 UTC</time>
+                  </div>
+                  <h4>応答ボディー</h4>
+                  <pre class="response-body"><code>{
+  &quot;id&quot;: &quot;37e92fc0-8c31-4798-93d9-0b213c22a993&quot;,
+  &quot;displayName&quot;: &quot;test123&quot;,
+  &quot;workspaceId&quot;: &quot;78e819b5-4b97-4087-b0eb-c0c29077f39d&quot;
+}</code></pre>
+                  <details class="response-headers">
+                    <summary>応答ヘッダー（13 件）</summary>
+                    <dl>
+                    <div><dt><code>Cache-Control</code></dt><dd><code>no-store, must-revalidate, no-cache</code></dd></div>
+                    <div><dt><code>Pragma</code></dt><dd><code>no-cache</code></dd></div>
+                    <div><dt><code>Transfer-Encoding</code></dt><dd><code>chunked</code></dd></div>
+                    <div><dt><code>Content-Type</code></dt><dd><code>application/json; charset=utf-8</code></dd></div>
+                    <div><dt><code>Strict-Transport-Security</code></dt><dd><code>max-age=31536000; includeSubDomains</code></dd></div>
+                    <div><dt><code>X-Frame-Options</code></dt><dd><code>deny</code></dd></div>
+                    <div><dt><code>X-Content-Type-Options</code></dt><dd><code>nosniff</code></dd></div>
+                    <div><dt><code>RequestId</code></dt><dd><code>a8521390-fb69-46ed-a82d-7f9ff57a6cbb</code></dd></div>
+                    <div><dt><code>Access-Control-Expose-Headers</code></dt><dd><code>RequestId,Date</code></dd></div>
+                    <div><dt><code>request-redirected</code></dt><dd><code>true</code></dd></div>
+                    <div><dt><code>home-cluster-uri</code></dt><dd><code>https://wabi-west-us3-a-primary-redirect.analysis.windows.net/</code></dd></div>
+                    <div><dt><code>Date</code></dt><dd><code>Mon, 14 Dec 2026 14:49:06 GMT</code></dd></div>
+                    <div><dt><code>Connection</code></dt><dd><code>close</code></dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </details>
+            </li>
+          </ol>
+        </details>
+      </div>
+    </section>
+
+    <footer>各 API の時刻は、最初のリクエストからの経過時間です。<br>出典　<a href="logs/fabric-rest-20261214T144818Z-w8o82o0k.log">fabric-rest-20261214T144818Z-w8o82o0k.log</a></footer>
+  </main>
+</body>
+</html>

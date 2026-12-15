@@ -1,0 +1,21 @@
+model = "gpt-6.2-sol"  # Replace with your actual Azure model deployment name
+model_provider = "azure"
+model_reasoning_effort = "medium"
+
+[model_providers.azure]
+name = "Azure OpenAI"
+base_url = "https://fundry-test.services.ai.azure.com/openai/v1"
+wire_api = "responses"
+
+[model_providers.azure.auth]
+command = "bash"
+args = [
+  "-c",
+  "echo -n $(az account get-access-token --resource https://cognitiveservices.azure.com --query accessToken -o tsv)"
+]
+
+[tui]
+screen_reader_detection_done = true
+
+[projects."/workspaces/fabric-bulk-export-import"]
+trust_level = "trusted"

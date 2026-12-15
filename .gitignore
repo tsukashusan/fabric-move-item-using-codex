@@ -1,0 +1,19 @@
+# Python
+/.venv/
+__pycache__/
+*.py[cod]
+
+# Jupyter and Papermill
+.ipynb_checkpoints/
+*.executed.ipynb
+migration.json
+
+# Fabric REST logs and generated reports
+/logs
+fabric-rest-*.log
+fabric-rest-*.log.report/
+
+# Local environment
+.env
+.env.local
+logs*
